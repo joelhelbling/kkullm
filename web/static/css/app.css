@@ -2459,6 +2459,264 @@ body::before {
   border-radius: var(--radius-md);
 }
 
+/* Admin projects: expandable rows holding each project's agents, assets
+   and settings in tabs. */
+.project-row {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  transition: border-color 0.15s;
+}
+
+.project-row:hover { border-color: var(--border); }
+.project-row.open { border-color: var(--border-strong); }
+
+.project-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 18px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-toggle:hover { background: var(--bg-card-hover); }
+.project-row.open .project-toggle { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+
+.project-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.project-chevron {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-tertiary);
+  transition: transform 0.2s ease, color 0.15s;
+}
+
+.project-row.open .project-chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+/* Slide open by animating the grid row from 0fr to 1fr. */
+.project-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
+
+.project-row.open .project-body { grid-template-rows: 1fr; }
+.project-body-clip { overflow: hidden; min-height: 0; }
+
+.project-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 18px 20px 50px;
+  border-top: 1px solid var(--border-light);
+  background: var(--bg-surface-2);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.project-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--hairline);
+  overflow-x: auto;
+}
+
+.project-tabs [role="tab"] {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 10px 12px 8px;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-tabs [role="tab"]:hover { color: var(--accent-strong); }
+
+.project-tabs [role="tab"][aria-selected="true"] {
+  color: var(--accent-strong);
+  border-bottom-color: var(--accent);
+}
+
+.project-tabs [role="tab"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.project-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nested-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nested-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.nested-item:last-child { border-bottom: 0; }
+
+.nested-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nested-name {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.nested-sub {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.nested-url {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.nested-url:hover { text-decoration: underline; }
+
+.nested-empty {
+  margin: 0;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.nested-actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.btn-text {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 5px 8px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.btn-text:hover,
+.btn-text:focus-visible {
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  outline: none;
+}
+
+.btn-text-danger:hover,
+.btn-text-danger:focus-visible {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+
+.btn-add { border-style: dashed; }
+
+.project-settings {
+  display: grid;
+  gap: 10px;
+  max-width: 480px;
+}
+
+.project-settings label {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.project-settings input[type="text"],
+.project-settings textarea {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  outline: none;
+  width: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.project-settings textarea { resize: vertical; }
+
+.project-settings input[type="text"]:focus,
+.project-settings textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+.project-danger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--hairline);
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 640px) {
+  .project-panel { padding-left: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-body, .project-chevron { transition: none; }
+}
+
 .modal-actions {
   display: flex;
   gap: 10px;

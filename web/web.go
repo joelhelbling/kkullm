@@ -67,8 +67,8 @@ func RegisterRoutes(mux *http.ServeMux, s *store.Store, events *api.EventBus) {
 	// in one place; today it is a pass-through.
 	mux.Handle("GET /admin", RequireAdmin(http.HandlerFunc(ws.handleAdminRoot)))
 	mux.Handle("GET /admin/projects", RequireAdmin(http.HandlerFunc(ws.handleAdminProjects)))
-	mux.Handle("GET /admin/agents", RequireAdmin(http.HandlerFunc(ws.handleAdminAgents)))
-	mux.Handle("GET /admin/assets", RequireAdmin(http.HandlerFunc(ws.handleAdminAssets)))
+	mux.Handle("GET /admin/agents", RequireAdmin(http.HandlerFunc(ws.handleAdminLegacySection)))
+	mux.Handle("GET /admin/assets", RequireAdmin(http.HandlerFunc(ws.handleAdminLegacySection)))
 	mux.Handle("GET /admin/danger", RequireAdmin(http.HandlerFunc(ws.handleAdminDanger)))
 	mux.Handle("POST /admin/projects/create", RequireAdmin(http.HandlerFunc(ws.handleAdminCreateProject)))
 	mux.Handle("POST /admin/projects/{id}/update", RequireAdmin(http.HandlerFunc(ws.handleAdminUpdateProject)))

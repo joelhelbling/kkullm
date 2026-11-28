@@ -2,29 +2,107 @@
 {{template "admin_shell_top" .}}
 <div class="admin-header">
   <h1>Projects</h1>
-  <button type="button" class="btn-small" onclick="openProjectModal('create')">+ New project</button>
+  <button type="button" class="btn-small" onclick="openProjectModal()">+ New project</button>
 </div>
-<p class="admin-desc">Create, edit, or delete projects. Deleting a project permanently removes its cards, comments, agents, and assets.</p>
+<p class="admin-desc">Click a project to manage its agents, assets and settings.</p>
 {{if .Error}}<div class="admin-error" role="alert">{{.Error}}</div>{{end}}
-<ul class="admin-list">
+<ul class="admin-list project-list">
 {{range .Projects}}
-  <li class="admin-row" data-project-id="{{.ID}}" data-project-name="{{.Name}}" data-project-description="{{.Description}}">
-    <div class="admin-info">
-      <span class="admin-name">{{.Name}}</span>
-      <span class="admin-meta">{{.CardCount}} cards · {{.AgentCount}} agents · {{.AssetCount}} assets</span>
+  <li class="project-row{{if .Open}} open{{end}}" data-project-id="{{.ID}}" data-project-name="{{.Name}}">
+    <button type="button" class="project-toggle" aria-expanded="{{.Open}}" aria-controls="project-body-{{.ID}}">
+      <span class="project-chevron" aria-hidden="true"><svg viewBox="0 0 10 10" width="10" height="10"><path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="admin-info">
+        <span class="admin-name">{{.Name}}</span>
+        <span class="admin-meta">{{.CardCount}} cards · {{.AgentCount}} agents · {{.AssetCount}} assets</span>
+      </span>
+    </button>
+    <div class="project-body" id="project-body-{{.ID}}" {{if not .Open}}inert{{end}}>
+      <div class="project-body-clip">
+        <div class="project-panel">
+          <div class="project-tabs" role="tablist" aria-label="{{.Name}}">
+            <button type="button" role="tab" id="pt-{{.ID}}-agents" aria-controls="pp-{{.ID}}-agents" data-tab="agents"
+                    aria-selected="{{eq .Tab "agents"}}" tabindex="{{if eq .Tab "agents"}}0{{else}}-1{{end}}">Agents · {{.AgentCount}}</button>
+            <button type="button" role="tab" id="pt-{{.ID}}-assets" aria-controls="pp-{{.ID}}-assets" data-tab="assets"
+                    aria-selected="{{eq .Tab "assets"}}" tabindex="{{if eq .Tab "assets"}}0{{else}}-1{{end}}">Assets · {{.AssetCount}}</button>
+            <button type="button" role="tab" id="pt-{{.ID}}-settings" aria-controls="pp-{{.ID}}-settings" data-tab="settings"
+                    aria-selected="{{eq .Tab "settings"}}" tabindex="{{if eq .Tab "settings"}}0{{else}}-1{{end}}">Settings</button>
+          </div>
+
+          <div class="project-tabpanel" role="tabpanel" id="pp-{{.ID}}-agents" aria-labelledby="pt-{{.ID}}-agents" data-panel="agents" {{if ne .Tab "agents"}}hidden{{end}}>
+            {{if .Agents}}
+            <ul class="nested-list">
+              {{range .Agents}}
+              <li class="nested-item" data-agent-id="{{.ID}}" data-agent-name="{{.Name}}" data-agent-bio="{{.Bio}}">
+                <div class="nested-info">
+                  <span class="nested-name">{{.Name}}</span>
+                  {{if .Bio}}<span class="nested-sub">{{.Bio}}</span>{{end}}
+                </div>
+                <span class="nested-actions">
+                  <button type="button" class="btn-text" onclick="editAgent(this)" aria-label="Edit agent {{.Name}}">Edit</button>
+                  <form method="post" action="/admin/agents/{{.ID}}/delete" class="admin-delete-form">
+                    <button type="submit" class="btn-text btn-text-danger" aria-label="Delete agent {{.Name}}"
+                            onclick="return confirm('Delete agent ' + this.closest('.nested-item').dataset.agentName + '? Their cards will be unassigned; comments preserved.')">Delete</button>
+                  </form>
+                </span>
+              </li>
+              {{end}}
+            </ul>
+            {{else}}
+            <p class="nested-empty">No agents yet.</p>
+            {{end}}
+            <div><button type="button" class="btn-small btn-add" onclick="createAgent(this)">+ Add agent</button></div>
+          </div>
+
+          <div class="project-tabpanel" role="tabpanel" id="pp-{{.ID}}-assets" aria-labelledby="pt-{{.ID}}-assets" data-panel="assets" {{if ne .Tab "assets"}}hidden{{end}}>
+            {{if .Assets}}
+            <ul class="nested-list">
+              {{range .Assets}}
+              <li class="nested-item" data-asset-id="{{.ID}}" data-asset-name="{{.Name}}" data-asset-description="{{.Description}}" data-asset-url="{{.URL}}">
+                <div class="nested-info">
+                  <span class="nested-name">{{.Name}}</span>
+                  {{if .URL}}<a class="nested-url" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a>{{end}}
+                  {{if .Description}}<span class="nested-sub">{{.Description}}</span>{{end}}
+                </div>
+                <span class="nested-actions">
+                  <button type="button" class="btn-text" onclick="editAsset(this)" aria-label="Edit asset {{.Name}}">Edit</button>
+                  <form method="post" action="/admin/assets/{{.ID}}/delete" class="admin-delete-form">
+                    <button type="submit" class="btn-text btn-text-danger" aria-label="Delete asset {{.Name}}"
+                            onclick="return confirm('Delete asset ' + this.closest('.nested-item').dataset.assetName + '?')">Delete</button>
+                  </form>
+                </span>
+              </li>
+              {{end}}
+            </ul>
+            {{else}}
+            <p class="nested-empty">No assets yet. Assets are named links for a project, such as repos, dashboards and docs.</p>
+            {{end}}
+            <div><button type="button" class="btn-small btn-add" onclick="createAsset(this)">+ Add asset</button></div>
+          </div>
+
+          <div class="project-tabpanel" role="tabpanel" id="pp-{{.ID}}-settings" aria-labelledby="pt-{{.ID}}-settings" data-panel="settings" {{if ne .Tab "settings"}}hidden{{end}}>
+            <form method="post" action="/admin/projects/{{.ID}}/update" class="project-settings">
+              <label for="ps-{{.ID}}-name">Name</label>
+              <input id="ps-{{.ID}}-name" type="text" name="name" value="{{.EditName}}" autocomplete="off" required>
+              <label for="ps-{{.ID}}-description">Description</label>
+              <textarea id="ps-{{.ID}}-description" name="description" rows="3">{{.EditDescription}}</textarea>
+              <div><button type="submit" class="btn-small">Save</button></div>
+            </form>
+            <div class="project-danger">
+              <span>Deleting this project permanently removes its {{.CardCount}} cards, their comments, {{.AgentCount}} agents and {{.AssetCount}} assets.</span>
+              <button type="button" class="btn-outlined-danger" onclick="openDeleteProjectModal(this)">Delete project</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
-    <span class="admin-row-actions">
-      <button type="button" class="btn-small" onclick="openProjectModal('edit', this.closest('.admin-row'))">Edit</button>
-      <button type="button" class="btn-outlined-danger" onclick="openDeleteProjectModal(this)">Delete</button>
-    </span>
   </li>
 {{end}}
 </ul>
 
 <div id="project-modal" class="modal" hidden>
   <div class="modal-content">
-    <h2 id="pm-title">New project</h2>
-    <form method="post" id="project-form">
+    <h2>New project</h2>
+    <form method="post" action="/admin/projects/create" id="project-form">
       <label for="pm-name">Name</label>
       <input id="pm-name" type="text" name="name" autocomplete="off" required>
       <label for="pm-description">Description</label>
@@ -51,48 +129,174 @@
   </div>
 </div>
 
+<div id="agent-modal" class="modal" hidden>
+  <div class="modal-content">
+    <h2 id="am-title">New agent</h2>
+    <form method="post" id="agent-form">
+      <input type="hidden" id="am-project" name="project">
+      <label>Project</label>
+      <p id="am-project-readonly" class="admin-readonly"></p>
+      <label for="am-name">Name</label>
+      <input id="am-name" type="text" name="name" autocomplete="off" required>
+      <label for="am-bio">Bio</label>
+      <textarea id="am-bio" name="bio" rows="3"></textarea>
+      <div class="modal-actions">
+        <button type="button" onclick="document.getElementById('agent-modal').hidden = true">Cancel</button>
+        <button type="submit" class="btn-small">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="asset-modal" class="modal" hidden>
+  <div class="modal-content">
+    <h2 id="as-title">New asset</h2>
+    <form method="post" id="asset-form">
+      <input type="hidden" id="as-project" name="project">
+      <label>Project</label>
+      <p id="as-project-readonly" class="admin-readonly"></p>
+      <label for="as-name">Name</label>
+      <input id="as-name" type="text" name="name" autocomplete="off" required>
+      <label for="as-url">URL</label>
+      <input id="as-url" type="text" name="url" autocomplete="off">
+      <label for="as-description">Description</label>
+      <textarea id="as-description" name="description" rows="3"></textarea>
+      <div class="modal-actions">
+        <button type="button" onclick="document.getElementById('asset-modal').hidden = true">Cancel</button>
+        <button type="submit" class="btn-small">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
-function openProjectModal(mode, row) {
-  const form = document.getElementById('project-form');
-  const name = document.getElementById('pm-name');
-  const desc = document.getElementById('pm-description');
-  if (mode === 'edit') {
-    document.getElementById('pm-title').textContent = 'Edit project';
-    form.action = '/admin/projects/' + row.dataset.projectId + '/update';
-    name.value = row.dataset.projectName;
-    desc.value = row.dataset.projectDescription;
-  } else {
-    document.getElementById('pm-title').textContent = 'New project';
-    form.action = '/admin/projects/create';
-    name.value = '';
-    desc.value = '';
+(function () {
+  const list = document.querySelector('.project-list');
+  let currentTab = new URLSearchParams(location.search).get('tab') || '';
+
+  // Keep ?open=&tab= in sync so a reload restores what's expanded.
+  function syncURL() {
+    const ids = [...list.querySelectorAll('.project-row.open')].map(r => r.dataset.projectId);
+    const params = new URLSearchParams();
+    if (ids.length) {
+      params.set('open', ids.join(','));
+      if (currentTab) params.set('tab', currentTab);
+    }
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs.replace(/%2C/g, ',') : ''));
   }
+
+  function toggleRow(row) {
+    const open = row.classList.toggle('open');
+    row.querySelector('.project-toggle').setAttribute('aria-expanded', open);
+    row.querySelector('.project-body').inert = !open;
+    syncURL();
+  }
+
+  function selectTab(tab, focus) {
+    const panel = tab.closest('.project-panel');
+    panel.querySelectorAll('[role="tab"]').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+    });
+    panel.querySelectorAll('[role="tabpanel"]').forEach(p => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+    if (focus) tab.focus();
+    currentTab = tab.dataset.tab;
+    syncURL();
+  }
+
+  list.addEventListener('click', e => {
+    const toggle = e.target.closest('.project-toggle');
+    if (toggle) { toggleRow(toggle.closest('.project-row')); return; }
+    const tab = e.target.closest('[role="tab"]');
+    if (tab) selectTab(tab, false);
+  });
+
+  list.addEventListener('keydown', e => {
+    const tab = e.target.closest('[role="tab"]');
+    if (!tab || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+    const i = tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1);
+    selectTab(tabs[(i + tabs.length) % tabs.length], true);
+    e.preventDefault();
+  });
+
+  // After a save or an error, bring the row being worked on into view.
+  const first = list.querySelector('.project-row.open');
+  if (first && (document.querySelector('.admin-error') || location.search.includes('open='))) {
+    first.scrollIntoView({ block: 'nearest' });
+  }
+})();
+
+function projectNameFor(el) {
+  return el.closest('.project-row').dataset.projectName;
+}
+
+function openProjectModal() {
+  document.getElementById('pm-name').value = '';
+  document.getElementById('pm-description').value = '';
   document.getElementById('project-modal').hidden = false;
 }
+
 function openDeleteProjectModal(btn) {
-  const row = btn.closest('.admin-row');
+  const row = btn.closest('.project-row');
   document.getElementById('dp-name').textContent = row.dataset.projectName;
   document.getElementById('delete-project-form').action = '/admin/projects/' + row.dataset.projectId + '/delete';
   document.getElementById('dp-confirm').value = '';
   document.getElementById('dp-btn').disabled = true;
   document.getElementById('delete-project-modal').hidden = false;
 }
+
+function showAgentModal(mode, v) {
+  document.getElementById('am-title').textContent = mode === 'edit' ? 'Edit agent' : 'New agent';
+  document.getElementById('agent-form').action = mode === 'edit' ? '/admin/agents/' + v.id + '/update' : '/admin/agents/create';
+  document.getElementById('am-project').value = v.project;
+  document.getElementById('am-project-readonly').textContent = v.project;
+  document.getElementById('am-name').value = v.name;
+  document.getElementById('am-bio').value = v.bio;
+  document.getElementById('agent-modal').hidden = false;
+}
+function createAgent(btn) {
+  showAgentModal('create', { project: projectNameFor(btn), name: '', bio: '' });
+}
+function editAgent(btn) {
+  const d = btn.closest('.nested-item').dataset;
+  showAgentModal('edit', { id: d.agentId, project: projectNameFor(btn), name: d.agentName, bio: d.agentBio });
+}
+
+function showAssetModal(mode, v) {
+  document.getElementById('as-title').textContent = mode === 'edit' ? 'Edit asset' : 'New asset';
+  document.getElementById('asset-form').action = mode === 'edit' ? '/admin/assets/' + v.id + '/update' : '/admin/assets/create';
+  document.getElementById('as-project').value = v.project;
+  document.getElementById('as-project-readonly').textContent = v.project;
+  document.getElementById('as-name').value = v.name;
+  document.getElementById('as-url').value = v.url;
+  document.getElementById('as-description').value = v.description;
+  document.getElementById('asset-modal').hidden = false;
+}
+function createAsset(btn) {
+  showAssetModal('create', { project: projectNameFor(btn), name: '', url: '', description: '' });
+}
+function editAsset(btn) {
+  const d = btn.closest('.nested-item').dataset;
+  showAssetModal('edit', { id: d.assetId, project: projectNameFor(btn), name: d.assetName, url: d.assetUrl, description: d.assetDescription });
+}
 </script>
-{{if .Reopen}}
+{{if eq .Reopen "project-create"}}
 <script>
-(function () {
-  document.getElementById('pm-name').value = {{.Form.Name}};
-  document.getElementById('pm-description').value = {{.Form.Description}};
-  {{if eq .Reopen "edit"}}
-  document.getElementById('pm-title').textContent = 'Edit project';
-  document.getElementById('project-form').action = '/admin/projects/{{.Form.ID}}/update';
-  {{else}}
-  document.getElementById('pm-title').textContent = 'New project';
-  document.getElementById('project-form').action = '/admin/projects/create';
-  {{end}}
-  document.getElementById('project-modal').hidden = false;
-})();
+document.getElementById('pm-name').value = {{.Form.Name}};
+document.getElementById('pm-description').value = {{.Form.Description}};
+document.getElementById('project-modal').hidden = false;
 </script>
+{{else if eq .Reopen "agent-create"}}
+<script>showAgentModal('create', { project: {{.AgentForm.Project}}, name: {{.AgentForm.Name}}, bio: {{.AgentForm.Bio}} });</script>
+{{else if eq .Reopen "agent-edit"}}
+<script>showAgentModal('edit', { id: {{.AgentForm.ID}}, project: {{.AgentForm.Project}}, name: {{.AgentForm.Name}}, bio: {{.AgentForm.Bio}} });</script>
+{{else if eq .Reopen "asset-create"}}
+<script>showAssetModal('create', { project: {{.AssetForm.Project}}, name: {{.AssetForm.Name}}, url: {{.AssetForm.URL}}, description: {{.AssetForm.Description}} });</script>
+{{else if eq .Reopen "asset-edit"}}
+<script>showAssetModal('edit', { id: {{.AssetForm.ID}}, project: {{.AssetForm.Project}}, name: {{.AssetForm.Name}}, url: {{.AssetForm.URL}}, description: {{.AssetForm.Description}} });</script>
 {{end}}
 {{template "admin_shell_bottom" .}}
 {{end}}

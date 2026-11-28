@@ -44,21 +44,172 @@ func TestAdminProjects_Renders(t *testing.T) {
 	}
 }
 
-func TestAdminAgents_Renders(t *testing.T) {
+func TestAdminLegacySections_RedirectToProjects(t *testing.T) {
 	mux := setupTestMux(t)
+	for _, path := range []string{"/admin/agents", "/admin/assets"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusSeeOther {
+			t.Errorf("GET %s: expected 303, got %d", path, rec.Code)
+		}
+		if loc := rec.Header().Get("Location"); loc != "/admin/projects" {
+			t.Errorf("GET %s: Location = %q, want /admin/projects", path, loc)
+		}
+	}
+}
+
+func TestAdminProjects_ShowsNestedAgentsAndAssets(t *testing.T) {
+	mux, st := setupTestMuxWithStore(t)
+	p, err := st.CreateProject("p1", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	if _, err := st.CreateAgent("rosie", p.ID, "helper bot"); err != nil {
+		t.Fatalf("CreateAgent: %v", err)
+	}
+	if _, err := st.CreateAsset(p.ID, "Repo", "", "https://x.example.com"); err != nil {
+		t.Fatalf("CreateAsset: %v", err)
+	}
+
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/admin/agents", nil)
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/projects", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"rosie", "helper bot", "Repo", "https://x.example.com", "Settings"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected body to contain %q", want)
+		}
+	}
+	// Seeded agent "user" also renders under its project.
+	if !strings.Contains(body, `data-agent-name="user"`) {
+		t.Errorf("expected seeded agent 'user' to render")
+	}
+}
+
+func TestAdminProjects_OpenParamExpandsRowOnTab(t *testing.T) {
+	mux, st := setupTestMuxWithStore(t)
+	p, err := st.CreateProject("p1", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	path := "/admin/projects?open=" + strconv.Itoa(p.ID) + "&tab=assets"
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	body := rec.Body.String()
+
+	id := strconv.Itoa(p.ID)
+	if !strings.Contains(body, `class="project-row open" data-project-id="`+id+`"`) {
+		t.Errorf("expected project %s row to be open", id)
+	}
+	if !strings.Contains(body, `id="pt-`+id+`-assets" aria-controls="pp-`+id+`-assets" data-tab="assets"
+                    aria-selected="true"`) {
+		t.Errorf("expected assets tab selected for project %s", id)
+	}
+	// Other rows stay closed.
+	if strings.Count(body, `class="project-row open"`) != 1 {
+		t.Errorf("expected exactly one open row")
+	}
+}
+
+func TestAdminRedirects_ReturnToProjectTab(t *testing.T) {
+	mux, st := setupTestMuxWithStore(t)
+	p, err := st.CreateProject("p1", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	id := strconv.Itoa(p.ID)
+	post := func(path string, form url.Values) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("POST %s: expected 303, got %d (body: %s)", path, rec.Code, rec.Body.String())
+		}
+		return rec.Header().Get("Location")
+	}
+
+	wantAgents := "/admin/projects?open=" + id + "&tab=agents"
+	wantAssets := "/admin/projects?open=" + id + "&tab=assets"
+
+	if loc := post("/admin/agents/create", url.Values{"name": {"rosie"}, "project": {"p1"}}); loc != wantAgents {
+		t.Errorf("agent create Location = %q, want %q", loc, wantAgents)
+	}
+	a, _ := st.GetAgentByName("rosie")
+	if loc := post("/admin/agents/"+strconv.Itoa(a.ID)+"/update", url.Values{"name": {"rosie2"}}); loc != wantAgents {
+		t.Errorf("agent update Location = %q, want %q", loc, wantAgents)
+	}
+	if loc := post("/admin/agents/"+strconv.Itoa(a.ID)+"/delete", url.Values{}); loc != wantAgents {
+		t.Errorf("agent delete Location = %q, want %q", loc, wantAgents)
+	}
+
+	if loc := post("/admin/assets/create", url.Values{"name": {"Repo"}, "project": {"p1"}}); loc != wantAssets {
+		t.Errorf("asset create Location = %q, want %q", loc, wantAssets)
+	}
+	assets, _ := st.ListAssets(store.AssetListParams{Project: "p1"})
+	asID := strconv.Itoa(assets[0].ID)
+	if loc := post("/admin/assets/"+asID+"/update", url.Values{"name": {"Repo2"}}); loc != wantAssets {
+		t.Errorf("asset update Location = %q, want %q", loc, wantAssets)
+	}
+	if loc := post("/admin/assets/"+asID+"/delete", url.Values{}); loc != wantAssets {
+		t.Errorf("asset delete Location = %q, want %q", loc, wantAssets)
+	}
+
+	want := "/admin/projects?open=" + id + "&tab=settings"
+	if loc := post("/admin/projects/"+id+"/update", url.Values{"name": {"p1"}, "description": {"d"}}); loc != want {
+		t.Errorf("project update Location = %q, want %q", loc, want)
+	}
+}
+
+func TestAdminUpdateProject_ErrorReopensSettingsWithSubmittedValues(t *testing.T) {
+	mux, st := setupTestMuxWithStore(t)
+	if _, err := st.CreateProject("taken", ""); err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	p, err := st.CreateProject("orig", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	id := strconv.Itoa(p.ID)
+
+	form := url.Values{"name": {"taken"}, "description": {"typed desc"}}
+	req := httptest.NewRequest(http.MethodPost, "/admin/projects/"+id+"/update", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d (body: %s)", rec.Code, rec.Body.String())
-	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "Agents") {
-		t.Errorf("expected body to contain 'Agents'")
+	if !strings.Contains(body, `class="project-row open" data-project-id="`+id+`"`) {
+		t.Errorf("expected project row to be reopened")
 	}
-	if !strings.Contains(body, "user") {
-		t.Errorf("expected body to contain seeded agent name 'user'")
+	if !strings.Contains(body, `id="ps-`+id+`-name" type="text" name="name" value="taken"`) {
+		t.Errorf("expected settings form to carry submitted name")
+	}
+	if !strings.Contains(body, "typed desc") {
+		t.Errorf("expected settings form to carry submitted description")
+	}
+}
+
+func TestAdminCreateAgent_ErrorReopensModalInProject(t *testing.T) {
+	mux, st := setupTestMuxWithStore(t)
+	p, err := st.CreateProject("p1", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+
+	form := url.Values{"name": {" "}, "project": {"p1"}, "bio": {"typed bio"}}
+	req := httptest.NewRequest(http.MethodPost, "/admin/agents/create", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `class="project-row open" data-project-id="`+strconv.Itoa(p.ID)+`"`) {
+		t.Errorf("expected project row to be reopened")
+	}
+	if !strings.Contains(body, `showAgentModal('create'`) || !strings.Contains(body, "typed bio") {
+		t.Errorf("expected agent modal to reopen with submitted values")
 	}
 }
 
@@ -442,28 +593,15 @@ func TestAdminDeleteAgent_OK(t *testing.T) {
 	}
 }
 
-func TestAdminAssets_Renders(t *testing.T) {
+func TestAdminShell_MenuHasNoAgentsOrAssets(t *testing.T) {
 	mux := setupTestMux(t)
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/admin/assets", nil)
-	mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d (body: %s)", rec.Code, rec.Body.String())
-	}
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/projects", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, "Assets") {
-		t.Errorf("expected body to contain 'Assets'")
-	}
-}
-
-func TestAdminShell_LinksToAssets(t *testing.T) {
-	mux := setupTestMux(t)
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/admin/projects", nil)
-	mux.ServeHTTP(rec, req)
-	if !strings.Contains(rec.Body.String(), "/admin/assets") {
-		t.Errorf("expected admin nav to link to /admin/assets")
+	for _, link := range []string{`href="/admin/agents"`, `href="/admin/assets"`} {
+		if strings.Contains(body, link) {
+			t.Errorf("admin menu should no longer contain %s", link)
+		}
 	}
 }
 
@@ -617,7 +755,7 @@ func TestAdminAssets_RoundTrip(t *testing.T) {
 
 	// List shows it
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/assets", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/projects", nil))
 	if !strings.Contains(rec.Body.String(), "Repo") {
 		t.Errorf("expected list to contain 'Repo'")
 	}
